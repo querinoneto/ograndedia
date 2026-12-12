@@ -1267,18 +1267,39 @@ nav.scrolled{background:rgba(255,255,255,.94)}
   });
   $$('.q button').forEach(b => b.addEventListener('click', () => { b.parentElement.classList.toggle('aberta'); setTimeout(() => window.ScrollTrigger && ScrollTrigger.refresh(), 650); }));
 
-  // Depoimentos: cartões para passar para o lado
+  // Depoimentos: carrossel em loop infinito (ao chegar ao último, volta ao primeiro)
   const trilho = $('#depTrilho'), pts = $$('#pontos button'), deps = $$('.dep');
-  const passo = () => deps[0].offsetWidth + 22;
-  const atualDep = () => Math.round(trilho.scrollLeft / passo());
-  trilho.addEventListener('scroll', () => { const a = Math.min(atualDep(), pts.length-1); pts.forEach((p,i) => p.classList.toggle('ativo', i === a)); }, { passive: true });
-  pts.forEach((p,i) => p.addEventListener('click', () => trilho.scrollTo({ left: i*passo(), behavior: 'smooth' })));
-  $('#depAnt').addEventListener('click', () => trilho.scrollBy({ left: -passo(), behavior: 'smooth' }));
-  $('#depProx').addEventListener('click', () => trilho.scrollBy({ left: passo(), behavior: 'smooth' }));
+  const N = deps.length, COPIAS = 2;
   let arr = null;
+  const clonar = d => { const c = d.cloneNode(true); c.setAttribute('aria-hidden', 'true'); c.classList.add('clone'); return c; };
+  for (let k = 0; k < COPIAS; k++) {
+    deps.forEach(d => trilho.appendChild(clonar(d)));
+    [...deps].reverse().forEach(d => trilho.insertBefore(clonar(d), trilho.firstChild));
+  }
+  const passo = () => deps[0].offsetWidth + 22;
+  const largSet = () => N * passo();
+  const atualDep = () => Math.round(trilho.scrollLeft / passo());
+  const pular = x => { trilho.style.scrollBehavior = 'auto'; trilho.classList.add('arrastando'); trilho.scrollLeft = x; trilho.offsetWidth; trilho.classList.remove('arrastando'); trilho.style.scrollBehavior = ''; };
+  const indiceReal = () => ((atualDep() % N) + N) % N;
+  const recentrar = () => {
+    if (arr) return;
+    const W = largSet(), x = trilho.scrollLeft, meio = passo() / 2;
+    if (x < COPIAS * W - meio) pular(x + W * Math.ceil((COPIAS * W - meio - x) / W));
+    else if (x >= (COPIAS + 1) * W - meio) pular(x - W * Math.ceil((x - (COPIAS + 1) * W + meio) / W));
+  };
+  requestAnimationFrame(() => pular(COPIAS * largSet()));
+  let paradoT;
+  trilho.addEventListener('scroll', () => {
+    const a = indiceReal(); pts.forEach((p,i) => p.classList.toggle('ativo', i === a));
+    clearTimeout(paradoT); paradoT = setTimeout(recentrar, 160);
+  }, { passive: true });
+  pts.forEach((p,i) => p.addEventListener('click', () => { recentrar(); trilho.scrollTo({ left: COPIAS * largSet() + i * passo(), behavior: 'smooth' }); }));
+  $('#depAnt').addEventListener('click', () => trilho.scrollTo({ left: (atualDep() - 1) * passo(), behavior: 'smooth' }));
+  $('#depProx').addEventListener('click', () => trilho.scrollTo({ left: (atualDep() + 1) * passo(), behavior: 'smooth' }));
   trilho.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; arr = { x: e.clientX, l: trilho.scrollLeft }; trilho.classList.add('arrastando'); });
   addEventListener('pointermove', e => { if (arr) trilho.scrollLeft = arr.l - (e.clientX - arr.x); });
   addEventListener('pointerup', () => { if (!arr) return; arr = null; trilho.classList.remove('arrastando'); trilho.scrollTo({ left: atualDep()*passo(), behavior: 'smooth' }); });
+  addEventListener('resize', () => { const i = indiceReal(); pular((COPIAS * N + i) * passo()); });
 
   const svgC = '<svg viewBox="0 0 200 180"><use href="#coracao" fill="#C8B8A6"/></svg>';
   function explosao(x,y){
